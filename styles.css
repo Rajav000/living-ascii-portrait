@@ -181,10 +181,52 @@ body {
 }
 
 .signature {
-  display: block;
-  margin-top: 14px;
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 2;
+  transform: translateX(-50%);
   color: #777;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 12px;
   letter-spacing: .12em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.color-mode {
+  position: fixed;
+  left: 24px;
+  bottom: 20px;
+  z-index: 2;
+  display: none;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 13px;
+  border: 1px solid #ffffff28;
+  background: #050505a6;
+  color: #c4c2be;
+  font-size: 11px;
+  letter-spacing: .08em;
+  backdrop-filter: blur(10px);
+}
+
+.color-mode.visible {
+  display: flex;
+}
+
+.color-mode input {
+  width: 42px;
+  margin: 0;
+  accent-color: #d8d5ce;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .color-mode {
+    left: 12px;
+    bottom: 12px;
+    gap: 7px;
+    padding: 8px;
+  }
 }
