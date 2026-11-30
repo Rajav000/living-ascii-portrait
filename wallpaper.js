@@ -57,6 +57,7 @@
     const b = Math.min(255, Math.round(v + (t > 0.65 ? (t - 0.65) * 10 : 0)));
     PALETTE[i] = `rgb(${r},${g},${b})`;
   }
+  let colorModeEnabled = false;
 
   // Deterministic pseudo-random helper
   function hash01(n) {
@@ -88,6 +89,7 @@
   const baseY       = new Float32Array(N);
   const baseIdx     = new Uint8Array(N);
   const baseLum     = new Uint8Array(N);
+  const colorStyleArr = new Array(N);
   const regionArr   = new Uint8Array(N);
   const hairWeight  = new Float32Array(N);
   const hairStrand  = new Uint8Array(N);
@@ -129,11 +131,15 @@
     const hz  = cell[7];
     const uOrEdge = cell[8];
     const vInt    = cell[9];
+    const colorR = cell[10] ?? 255;
+    const colorG = cell[11] ?? 255;
+    const colorB = cell[12] ?? 255;
 
     baseX[i]      = (col + 0.5) * CELL_W;
     baseY[i]      = (row + 0.5) * CELL_H;
     baseIdx[i]    = idx;
     baseLum[i]    = lum;
+    colorStyleArr[i] = `rgb(${colorR},${colorG},${colorB})`;
     regionArr[i]  = reg;
     hairWeight[i] = hw;
     hairStrand[i] = hs;
@@ -169,10 +175,20 @@
     floatHold[i]  = r3 > 0.76 ? (0.14 + (r3 - 0.76) * 0.72) : 0;
   }
 
+  // Bounds of the segmented subject, used to keep background stars well clear.
+  let portraitLeft = SRC_W, portraitTop = SRC_H, portraitRight = 0, portraitBottom = 0;
+  for (let i = 0; i < N; i++) {
+    portraitLeft = Math.min(portraitLeft, baseX[i] - CELL_W * 0.5);
+    portraitRight = Math.max(portraitRight, baseX[i] + CELL_W * 0.5);
+    portraitTop = Math.min(portraitTop, baseY[i] - CELL_H * 0.5);
+    portraitBottom = Math.max(portraitBottom, baseY[i] + CELL_H * 0.5);
+  }
+
   // Pre-allocated bucket draw buffers for main pass (zero per-frame GC)
   const bucketChar = Array.from({ length: BUCKETS }, () => new Uint8Array(N));
   const bucketX    = Array.from({ length: BUCKETS }, () => new Float32Array(N));
   const bucketY    = Array.from({ length: BUCKETS }, () => new Float32Array(N));
+  const bucketColor = Array.from({ length: BUCKETS }, () => new Uint32Array(N));
   const bucketCnt  = new Int32Array(BUCKETS);
 
   // Pre-allocated glow pass buffer (only brightest highlights + eye shimmer)
@@ -935,6 +951,7 @@
       bucketChar[bIdx][pos] = charIdx;
       bucketX[bIdx][pos] = sx;
       bucketY[bIdx][pos] = sy;
+      bucketColor[bIdx][pos] = i;
 
       // Subtle glow contribution for brightest highlights & shimmering eyes
       if (lum > 186 || extraGlow > 0.14) {
@@ -973,6 +990,7 @@
         bucketChar[bIdx][pos] = p.glyphIdx;
         bucketX[bIdx][pos] = sx;
         bucketY[bIdx][pos] = sy;
+        bucketColor[bIdx][pos] = N;
       }
     }
 
@@ -1011,6 +1029,7 @@
         bucketChar[bIdx][pos] = sp.glyphIdx;
         bucketX[bIdx][pos] = sx;
         bucketY[bIdx][pos] = sy;
+        bucketColor[bIdx][pos] = N;
       }
     }
 
@@ -1021,6 +1040,15 @@
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, vw, vh);
 
+    const starMargin = Math.max(34, scale * 46);
+    const starfieldBounds = {
+      left: offX + portraitLeft * scale - starMargin,
+      top: offY + portraitTop * scale - starMargin,
+      right: offX + portraitRight * scale + starMargin,
+      bottom: offY + portraitBottom * scale + starMargin
+    };
+    window.ASCIIStarfield?.draw(ctx, vw, vh, elapsed, starfieldBounds, dpr);
+
     // Font size scales dynamically with camera zoom so characters stay razor-sharp during zoom
     const fontSize = Math.max(5.5, CELL_H * scale * 1.13);
     ctx.font = `500 ${fontSize.toFixed(2)}px "SF Mono", "Menlo", "Consolas", "Liberation Mono", "Courier New", monospace`;
@@ -1030,19 +1058,26 @@
     for (let b = 0; b < BUCKETS; b++) {
       const cnt = bucketCnt[b];
       if (cnt === 0) continue;
-      ctx.fillStyle = PALETTE[b];
       const chars = bucketChar[b];
       const xs = bucketX[b];
       const ys = bucketY[b];
-      for (let j = 0; j < cnt; j++) {
-        ctx.fillText(RAMP[chars[j]], xs[j], ys[j]);
+      if (!colorModeEnabled) {
+        ctx.fillStyle = PALETTE[b];
+        for (let j = 0; j < cnt; j++) ctx.fillText(RAMP[chars[j]], xs[j], ys[j]);
+      } else {
+        const colors = bucketColor[b];
+        for (let j = 0; j < cnt; j++) {
+          const cellIndex = colors[j];
+          ctx.fillStyle = cellIndex < N ? colorStyleArr[cellIndex] : PALETTE[b];
+          ctx.fillText(RAMP[chars[j]], xs[j], ys[j]);
+        }
       }
     }
 
     // =======================================================================
     // RENDER PASS 2: SUBTLE SILVER-WHITE BLOOM ON BRIGHTEST CHARACTERS & EYES
     // =======================================================================
-    if (glowCnt > 0) {
+    if (glowCnt > 0 && !colorModeEnabled) {
       const gw = glowCanvas.width;
       const gh = glowCanvas.height;
       const gsx = gw / vw;
@@ -1076,6 +1111,7 @@
 
   // Non-intrusive inspection hook (invisible to users, useful for automated frame verification)
   window.__WALLPAPER__ = {
+    setColorMode(enabled) { colorModeEnabled = !!enabled; },
     setElapsed(t) { manualElapsed = t; },
     clearElapsed() { manualElapsed = null; startTime = performance.now(); },
     setBlink(b) { eyeSystem.forcedBlink = b; },

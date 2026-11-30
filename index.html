@@ -17,13 +17,18 @@
       <p class="intro">Use a clear portrait with one face looking into the camera.</p>
       <label class="upload" for="photo">Choose a photograph <span>↗</span></label>
       <input id="photo" type="file" accept="image/*,.heic,.heif" hidden>
-      <p class="hint">JPG, PNG, WebP or HEIC · Photo stays on this device</p>
-      <footer class="signature">Made by Sangeeth</footer>
+      <p class="hint">JPG, PNG, WebP or iPhone HEIC · Photo stays on this device</p>
       <p class="error" id="error" role="alert"></p>
     </div>
   </main>
+  <div class="color-mode" id="colorMode">
+    <span>Mono</span>
+    <input id="colorSlider" type="range" min="0" max="1" step="1" value="0" aria-label="Portrait color mode" aria-valuetext="Monochrome">
+    <span>Color</span>
+  </div>
   <button class="change-photo" id="changePhoto" type="button" aria-label="Choose another photograph">＋ <span>New portrait</span></button>
   <footer class="signature">Made by Sangeeth</footer>
+  <script src="starfield.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
