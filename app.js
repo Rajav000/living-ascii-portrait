@@ -10,6 +10,31 @@
   let landmarkerPromise;
   let visionPromise;
   let segmenterPromise;
+  let heicLibraryPromise;
+
+  function isHeicFile(file) {
+    return /\.(heic|heif)$/i.test(file.name) || /image\/(heic|heif|heic-sequence|heif-sequence)/i.test(file.type);
+  }
+
+  function loadHeicLibrary() {
+    if (window.HeicTo) return Promise.resolve(window.HeicTo);
+    if (!heicLibraryPromise) heicLibraryPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js';
+      script.onload = () => window.HeicTo ? resolve(window.HeicTo) : reject(new Error('HEIC converter did not start.'));
+      script.onerror = () => reject(new Error('HEIC converter could not be downloaded.'));
+      document.head.appendChild(script);
+    });
+    return heicLibraryPromise;
+  }
+
+  async function makeBrowserImage(file) {
+    if (!isHeicFile(file)) return file;
+    const heicTo = await loadHeicLibrary();
+    const jpeg = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.96 });
+    const jpgName = file.name.replace(/\.(heic|heif)$/i, '') + '.jpg';
+    return new File([jpeg], jpgName, { type: 'image/jpeg', lastModified: file.lastModified });
+  }
 
   async function getVision() {
     if (!visionPromise) visionPromise = (async () => {
@@ -202,12 +227,17 @@
 
   async function useFile(file) {
     if (!file) return;
-    error.textContent = 'Finding the face and separating the background…';
-    if (!file.type.startsWith('image/')) { error.textContent = 'Choose an image file to begin.'; return; }
-    const url = URL.createObjectURL(file);
+    const heic = isHeicFile(file);
+    if (!file.type.startsWith('image/') && !heic) { error.textContent = 'Choose an image file to begin.'; return; }
+    error.textContent = heic ? 'Preparing iPhone photo…' : 'Finding the face and separating the background…';
+    let browserImage;
+    try { browserImage = await makeBrowserImage(file); }
+    catch (_) { error.textContent = 'This HEIC/HEIF photo could not be converted. Try another photo or export it as JPG.'; return; }
+    const url = URL.createObjectURL(browserImage);
     const image = new Image();
     image.onload = async () => {
       try {
+        error.textContent = 'Finding the face and separating the background…';
         const detector = await getLandmarker();
         const face = validateFace(detector.detect(image));
         const segmenter = await getSegmenter();
