@@ -4,6 +4,8 @@
   const error = document.getElementById('error');
   const canvas = document.getElementById('wallpaper');
   const change = document.getElementById('changePhoto');
+  const colorModeControl = document.getElementById('colorMode');
+  const colorSlider = document.getElementById('colorSlider');
   const W = 1024;
   const COLS = 220;
   const RAMP = ' .,:;-~=+*!?#%@08&$';
@@ -11,6 +13,12 @@
   let visionPromise;
   let segmenterPromise;
   let heicLibraryPromise;
+
+  colorSlider.addEventListener('input', () => {
+    const useColor = colorSlider.value === '1';
+    colorSlider.setAttribute('aria-valuetext', useColor ? 'Color' : 'Monochrome');
+    window.__WALLPAPER__?.setColorMode(useColor);
+  });
 
   function isHeicFile(file) {
     return /\.(heic|heif)$/i.test(file.name) || /image\/(heic|heif|heic-sequence|heif-sequence)/i.test(file.type);
@@ -187,11 +195,14 @@
     for (let row = 0; row < rows; row++) for (let col = 0; col < COLS; col++) {
       const x0 = Math.floor(col * cw), x1 = Math.max(x0 + 1, Math.floor((col + 1) * cw));
       const y0 = Math.floor(row * ch), y1 = Math.max(y0 + 1, Math.floor((row + 1) * ch));
-      let sum = 0, alphaSum = 0, samples = 0;
+      let sum = 0, sumR = 0, sumG = 0, sumB = 0, alphaSum = 0, samples = 0;
       for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
         const p = (y * W + x) * 4;
         const alpha = pixels[p + 3] / 255;
         sum += (pixels[p] * .2126 + pixels[p + 1] * .7152 + pixels[p + 2] * .0722) * alpha;
+        sumR += pixels[p] * alpha;
+        sumG += pixels[p + 1] * alpha;
+        sumB += pixels[p + 2] * alpha;
         alphaSum += alpha;
         samples++;
       }
@@ -204,6 +215,8 @@
       if (coverage < .20) continue;
       const lum = Math.round((sum / Math.max(alphaSum, .001)) * (.68 + .32 * Math.min(1, coverage)));
       if (lum < 22 && !eyeSide) continue;
+      const red = sumR / Math.max(alphaSum, .001), green = sumG / Math.max(alphaSum, .001), blue = sumB / Math.max(alphaSum, .001);
+      const colorR = Math.round(red), colorG = Math.round(green), colorB = Math.round(blue);
       const idx = Math.max(1, Math.min(RAMP.length - 1, Math.round(Math.pow(lum / 255, .92) * (RAMP.length - 1))));
       const insideFace = ((nx - faceCenter.x) / (faceWidth * .68)) ** 2 + ((ny - faceCenter.y) / (faceHeight * .76)) ** 2 < 1;
       const relativeHeadX = (nx - faceCenter.x) / faceWidth;
@@ -217,7 +230,7 @@
       const zone = region !== 1 ? 0 : ny < eyeLine ? 0 : relativeHeadY > 1.05 ? (relativeHeadX < 0 ? 3 : 4) : (relativeHeadX < 0 ? 1 : 2);
       const eyeCoord = uv ? Math.max(-100, Math.min(100, Math.round(uv.u * 100))) : (region === 1 && (col === 0 || col === COLS - 1 || row === 0 || row === rows - 1) ? 1 : 0);
       const eyeV = uv ? Math.max(-100, Math.min(100, Math.round(uv.v * 100))) : 0;
-      cells.push([col, row, idx, lum, region, hw, strand, zone, eyeCoord, eyeV]);
+      cells.push([col, row, idx, lum, region, hw, strand, zone, eyeCoord, eyeV, colorR, colorG, colorB]);
     }
     return {
       cols: COLS, rows, srcW: W, srcH: H, ramp: RAMP,
@@ -247,10 +260,14 @@
         canvas.style.opacity = '1';
         welcome.classList.add('is-hidden');
         change.classList.add('visible');
+        colorModeControl.classList.add('visible');
         const script = document.createElement('script');
         script.src = 'wallpaper.js';
         script.dataset.wallpaperScript = 'true';
-        script.onload = () => URL.revokeObjectURL(url);
+        script.onload = () => {
+          window.__WALLPAPER__?.setColorMode(colorSlider.value === '1');
+          URL.revokeObjectURL(url);
+        };
         script.onerror = () => { error.textContent = 'The portrait animation could not be loaded. Refresh and try again.'; URL.revokeObjectURL(url); };
         document.body.appendChild(script);
       } catch (e) {
