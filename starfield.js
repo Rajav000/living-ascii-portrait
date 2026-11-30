@@ -2,7 +2,7 @@
   'use strict';
 
   const GLYPHS = ['.', '·', '*', '+', '✦'];
-  const PARTICLE_COUNT = 42;
+  const PARTICLE_COUNT = 64;
 
   function random(seed) {
     const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
@@ -10,12 +10,12 @@
   }
 
   function createParticles(width, height) {
-    const count = Math.max(16, Math.min(PARTICLE_COUNT, Math.round(width * height / 19000)));
+    const count = Math.max(24, Math.min(PARTICLE_COUNT, Math.round(width * height / 12500)));
     return Array.from({ length: count }, (_, i) => ({
       x: random(i * 4.7 + 1),
       y: random(i * 8.1 + 2),
       phase: random(i * 6.3 + 3) * Math.PI * 2,
-      speed: 0.12 + random(i * 3.9 + 4) * 0.18,
+      speed: 0.16 + random(i * 3.9 + 4) * 0.22,
       drift: 2.5 + random(i * 2.7 + 5) * 5,
       glyph: GLYPHS[Math.floor(random(i * 5.1 + 6) * GLYPHS.length)],
       size: 7 + random(i * 7.3 + 7) * 3.5,
